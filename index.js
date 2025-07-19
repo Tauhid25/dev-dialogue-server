@@ -1,0 +1,105 @@
+const express = require("express");
+const cors = require("cors");
+require("dotenv").config();
+const { ObjectId } = require("mongodb");
+
+const app = express();
+const port = process.env.PORT || 3000;
+
+const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
+
+app.use(cors());
+app.use(express.json());
+
+// mongodb connection setup
+
+const { MongoClient, ServerApiVersion } = require("mongodb");
+const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.7n7tktz.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
+
+// Create a MongoClient with a MongoClientOptions object to set the Stable API version
+const client = new MongoClient(uri, {
+  serverApi: {
+    version: ServerApiVersion.v1,
+    strict: true,
+    deprecationErrors: true,
+  },
+});
+
+async function run() {
+  try {
+    // Connect the client to the server	(optional starting in v4.7)
+    await client.connect();
+
+    // Database and collection setup
+
+    const postsCollection = client.db("devDialogueDB").collection("posts");
+    const commentsCollection = client
+      .db("devDialogueDB")
+      .collection("comments");
+    const announcementsCollection = client
+      .db("devDialogueDB")
+      .collection("announcements");
+    const usersCollection = client.db("devDialogueDB").collection("users");
+    const tagsCollection = client.db("devDialogueDB").collection("tags");
+
+    // get all posts
+    app.get("/posts", async (req, res) => {
+      try {
+        const { sort = "new", tag, page = 1, limit = 5 } = req.query;
+
+        const filter = {};
+        if (tag) {
+          filter.tags = tag; // correct field is `tags`, not `tag`
+        }
+
+        const skip = (parseInt(page) - 1) * parseInt(limit);
+
+        const pipeline = [
+          { $match: filter },
+
+          {
+            $addFields: {
+              voteDifference: { $subtract: ["$upVote", "$downVote"] },
+              commentCount: { $size: { $ifNull: ["$comments", []] } }, // ✅ count embedded comments safely
+            },
+          },
+          {
+            $sort:
+              sort === "popular" ? { voteDifference: -1 } : { createdAt: -1 },
+          },
+          { $skip: skip },
+          { $limit: parseInt(limit) },
+          {
+            $project: {
+              comments: 0, // ✅ hide full comments array
+            },
+          },
+        ];
+
+        const posts = await postsCollection.aggregate(pipeline).toArray();
+        res.send(posts);
+      } catch (error) {
+        console.error("Error fetching posts:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
+    // Send a ping to confirm a successful connection
+    await client.db("admin").command({ ping: 1 });
+    console.log(
+      "Pinged your deployment. You successfully connected to MongoDB!"
+    );
+  } finally {
+    // Ensures that the client will close when you finish/error
+    // await client.close();
+  }
+}
+run().catch(console.dir);
+
+app.get("/", (req, res) => {
+  res.send("DevDialogue server is getting ready now.");
+});
+
+app.listen(port, () => {
+  console.log(`DevDialogue server is running on port ${port}`);
+});
