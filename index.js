@@ -205,6 +205,27 @@ async function run() {
       }
     });
 
+     // get all posts by user
+
+    app.get("/posts/my-posts", async (req, res) => {
+      try {
+        const email = req.query.email;
+        if (!email) {
+          return res.status(400).json({ message: "Email is required" });
+        }
+
+        const userPosts = await postsCollection
+          .find({ authorEmail: email })
+          .sort({ createdAt: -1 }) // optional: newest first
+          .toArray();
+
+        res.status(200).json(userPosts);
+      } catch (error) {
+        console.error("Error fetching user posts:", error);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
