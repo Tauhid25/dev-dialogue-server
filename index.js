@@ -84,6 +84,27 @@ async function run() {
       }
     });
 
+    // get post search  by tag
+    app.get("/posts/search", async (req, res) => {
+      try {
+        const tag = req.query.tag;
+        if (!tag) {
+          return res.status(400).json({ message: "Tag is required" });
+        }
+
+        const matchedPosts = await postsCollection
+          .find({ tags: { $in: [tag] } })
+          .sort({ createdAt: -1 })
+          .toArray();
+
+        res.status(200).json(matchedPosts);
+      } catch (error) {
+        console.error("Error during tag search:", error);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
     console.log(
