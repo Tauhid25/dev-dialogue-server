@@ -172,6 +172,40 @@ async function run() {
       }
     });
 
+     // get  posts for my profile
+
+    app.get("/posts/my-profile", async (req, res) => {
+      try {
+        const { email } = req.query;
+
+        if (!email) {
+          return res.status(400).json({ message: "Missing email in query" });
+        }
+
+        // Get user membership info
+        const user = await usersCollection.findOne({ email });
+        const membership = user?.membership || "bronze"; // default to bronze if not found
+
+        // Get user's posts
+        const userPosts = await postsCollection
+          .find({ authorEmail: email })
+          .sort({ createdAt: -1 })
+          .toArray();
+
+        // Add membership to each post
+        const enrichedPosts = userPosts.map((post) => ({
+          ...post,
+          membership,
+        }));
+
+        res.status(200).json(enrichedPosts);
+      } catch (error) {
+        console.error("Error fetching user posts:", error);
+        res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
+
+
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
     console.log(
