@@ -381,6 +381,96 @@ async function run() {
       }
     });
 
+    // api for posting announcements
+    app.post("/announcements", async (req, res) => {
+      try {
+        const announcement = req.body;
+
+        // Basic validation
+        if (!announcement?.title || !announcement?.description) {
+          return res
+            .status(400)
+            .json({ message: "Title and message are required." });
+        }
+
+        // Add a timestamp
+        announcement.createdAt = new Date();
+
+        const result = await announcementsCollection.insertOne(announcement);
+
+        res.status(201).json({
+          message: "Announcement created successfully",
+          insertedId: result.insertedId,
+        });
+      } catch (error) {
+        console.error("Error creating announcement:", error);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+    app.get("/announcements", async (req, res) => {
+      const announcements = await announcementsCollection.find().toArray();
+      res.send(announcements);
+    });
+
+    // get api for users
+
+    app.get("/admin/users", async (req, res) => {
+      try {
+        const { search = "" } = req.query;
+
+        // Optional search by name or email
+        const filter = search
+          ? {
+              $or: [
+                { name: { $regex: search, $options: "i" } },
+                { email: { $regex: search, $options: "i" } },
+              ],
+            }
+          : {};
+
+        const users = await usersCollection.find(filter).toArray();
+
+        res.status(200).json(users);
+      } catch (error) {
+        console.error("Error fetching users:", error);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+    // Admin stats route
+    app.get("/admin/stats", async (req, res) => {
+      try {
+        const [postCount, commentCount, userCount] = await Promise.all([
+          postsCollection.countDocuments(),
+          commentsCollection.countDocuments(),
+          usersCollection.countDocuments(),
+        ]);
+        res.json({ postCount, commentCount, userCount });
+      } catch (err) {
+        console.error("Error fetching admin stats:", err);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+    // Add new tag
+    app.post("/tags", async (req, res) => {
+      const { name } = req.body;
+      if (!name) return res.status(400).json({ message: "Tag name required" });
+
+      try {
+        const exists = await tagsCollection.findOne({ name });
+        if (exists)
+          return res.status(400).json({ message: "Tag already exists" });
+
+        await tagsCollection.insertOne({ name });
+        res.status(201).json({ message: "Tag added" });
+      } catch (err) {
+        res.status(500).json({ message: "Failed to add tag" });
+      }
+    });
+
+
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
     console.log(
