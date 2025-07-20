@@ -299,6 +299,48 @@ async function run() {
       }
     });
 
+    // // api for posting user
+    app.post("/users", async (req, res) => {
+      const user = req.body;
+      console.log("Received user data:", user);
+
+      if (!user?.email) {
+        return res.status(400).json({ message: "Email is required" });
+      }
+
+      try {
+        const existingUser = await usersCollection.findOne({
+          email: user.email,
+        });
+
+        if (existingUser) {
+          return res.status(200).json({ message: "User already exists" });
+        }
+
+        // Add default role and membership
+        user.role = "user";
+        user.membership = "Bronze";
+        user.createdAt = new Date();
+
+        const result = await usersCollection.insertOne(user);
+        res
+          .status(201)
+          .json({ message: "User saved", insertedId: result.insertedId });
+      } catch (err) {
+        res.status(500).json({ message: "Failed to save user" });
+      }
+    });
+
+    // tag fetch
+
+    app.get("/tags", async (req, res) => {
+      try {
+        const tags = await tagsCollection.find().toArray();
+        res.send(tags.map((tag) => tag.name)); // just return tag names
+      } catch (err) {
+        res.status(500).send({ message: "Failed to load tags" });
+      }
+    });
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
