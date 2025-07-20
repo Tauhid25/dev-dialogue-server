@@ -267,6 +267,38 @@ async function run() {
       }
     });
 
+    // api for getting user
+    app.get("/users", async (req, res) => {
+      const email = req.query.email;
+      if (!email) return res.status(400).json({ message: "Email is required" });
+
+      const user = await usersCollection.findOne({ email });
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      res.json(user);
+    });
+
+    // Example: /users/:email/role
+    app.get("/users/:email/role", async (req, res) => {
+      try {
+        const email = req.params.email;
+        if (!email) {
+          return res.status(400).json({ message: "Missing email" });
+        }
+
+        const user = await usersCollection.findOne({ email });
+
+        if (!user) {
+          return res.status(404).json({ message: "User not found" });
+        }
+
+        res.status(200).json({ role: user.role || "user" });
+      } catch (error) {
+        console.error("Error fetching user role:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
