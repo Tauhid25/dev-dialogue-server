@@ -147,6 +147,30 @@ async function run() {
       }
     });
 
+    // get top contributors
+    app.get("/users/top-contributors", async (req, res) => {
+      try {
+        const users = await postsCollection
+          .aggregate([
+            {
+              $group: {
+                _id: "$authorEmail",
+                name: { $first: "$authorName" },
+                photoURL: { $first: "$authorImage" },
+                upVotes: { $sum: "$upVote" },
+              },
+            },
+            { $sort: { upVotes: -1 } },
+            { $limit: 6 },
+          ])
+          .toArray();
+
+        res.status(200).json(users);
+      } catch (err) {
+        console.error("Top contributor error:", err);
+        res.status(500).json({ message: "Failed to load contributors" });
+      }
+    });
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
