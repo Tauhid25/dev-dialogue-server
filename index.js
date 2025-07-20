@@ -470,6 +470,63 @@ async function run() {
       }
     });
 
+     // post vote
+    app.patch("/posts/:id/:type", async (req, res) => {
+      const { id, type } = req.params;
+
+      if (!["upVote", "downVote"].includes(type)) {
+        return res.status(400).json({ message: "Invalid vote type" });
+      }
+
+      try {
+        const result = await postsCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $inc: { [type]: 1 } }
+        );
+
+        if (result.modifiedCount === 0) {
+          return res
+            .status(404)
+            .json({ message: "Post not found or not updated" });
+        }
+
+        res.status(200).json({ message: `${type} added successfully` });
+      } catch (err) {
+        console.error("Vote error:", err);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+    // GET all reported comments
+    app.get("/comments/reported", async (req, res) => {
+      try {
+        const reports = await commentsCollection
+          .find({ reported: true })
+          .toArray();
+        res.status(200).json(reports);
+      } catch (error) {
+        console.log("A", error.message);
+        console.log("B", error.stack);
+        console.error("Error fetching reported comments:", error);
+        res.status(500).json({ message: "Failed to fetch reports" });
+      }
+    });
+
+    // GET: Count of comments for a specific post
+    app.get("/comments/count/:postId", async (req, res) => {
+      const { postId } = req.params;
+
+      try {
+        const count = await commentsCollection.countDocuments({
+          postId: new ObjectId(postId), // 🔧 Convert to ObjectId!
+        });
+
+        res.send({ count });
+      } catch (error) {
+        console.error("Error counting comments:", error);
+        res.status(500).send({ error: "Failed to count comments" });
+      }
+    });
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
