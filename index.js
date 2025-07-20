@@ -104,7 +104,7 @@ async function run() {
       }
     });
 
-      // get featured posts
+    // get featured posts
 
     app.get("/posts/featured", async (req, res) => {
       try {
@@ -172,7 +172,7 @@ async function run() {
       }
     });
 
-     // get  posts for my profile
+    // get  posts for my profile
 
     app.get("/posts/my-profile", async (req, res) => {
       try {
@@ -205,7 +205,7 @@ async function run() {
       }
     });
 
-     // get all posts by user
+    // get all posts by user
 
     app.get("/posts/my-posts", async (req, res) => {
       try {
@@ -226,7 +226,7 @@ async function run() {
       }
     });
 
-     // api for getting post count by author email
+    // api for getting post count by author email
     app.get("/posts/count", async (req, res) => {
       try {
         const email = req.query.email;
@@ -342,7 +342,7 @@ async function run() {
       }
     });
 
-     // Add new post
+    // Add new post
     app.post("/posts", async (req, res) => {
       try {
         const post = req.body;
@@ -470,7 +470,7 @@ async function run() {
       }
     });
 
-     // post vote
+    // post vote
     app.patch("/posts/:id/:type", async (req, res) => {
       const { id, type } = req.params;
 
@@ -525,6 +525,220 @@ async function run() {
       } catch (error) {
         console.error("Error counting comments:", error);
         res.status(500).send({ error: "Failed to count comments" });
+      }
+    });
+
+    // get comments
+    app.get("/comments/:postId", async (req, res) => {
+      const { postId } = req.params;
+
+      try {
+        const comments = await commentsCollection
+          .find({ postId: new ObjectId(postId) })
+          .sort({ createdAt: -1 })
+          .toArray();
+
+        res.send(comments);
+      } catch (err) {
+        console.error("Failed to fetch comments", err);
+        res.status(500).json({ message: "Error fetching comments" });
+      }
+    });
+
+    // post comment
+    app.post("/comments", async (req, res) => {
+      const { postId, commenterEmail, commenterName, comment } = req.body;
+      console.log("Received comment data:", req.body);
+
+      if (!postId || !commenterEmail || !commenterName || !comment) {
+        return res.status(400).json({ message: "Missing required fields." });
+      }
+
+      const newComment = {
+        postId: new ObjectId(postId), // ensure postId is saved correctly
+        commenterName,
+        commenterEmail,
+        comment,
+        createdAt: new Date(),
+        reported: false,
+        feedback: null,
+      };
+
+      try {
+        const result = await commentsCollection.insertOne(newComment);
+        res.status(201).json({
+          message: "Comment added successfully.",
+          insertedId: result.insertedId,
+        });
+      } catch (err) {
+        console.error("Comment submission error:", err);
+        res.status(500).json({ message: "Internal server error." });
+      }
+    });
+
+    // Handle report action
+    app.patch("/comments/action/:id", async (req, res) => {
+      const commentId = req.params.id;
+      const { action } = req.body;
+
+      try {
+        if (!["ignore", "warn", "delete"].includes(action)) {
+          return res.status(400).json({ message: "Invalid action" });
+        }
+
+        const commentObjectId = new ObjectId(commentId);
+
+        let result;
+        if (action === "delete") {
+          result = await commentsCollection.deleteOne({ _id: commentObjectId });
+        } else if (action === "warn") {
+          // In real apps, you'd send a warning via email or flag the user
+          result = await commentsCollection.updateOne(
+            { _id: commentObjectId },
+            { $set: { warned: true, reported: false } }
+          );
+        } else if (action === "ignore") {
+          result = await commentsCollection.updateOne(
+            { _id: commentObjectId },
+            { $set: { reported: false } }
+          );
+        }
+
+        res.status(200).json({ message: `Action '${action}' applied` });
+      } catch (error) {
+        console.error("Error handling report:", error);
+        res.status(500).json({ message: "Failed to handle report" });
+      }
+    });
+
+    // PATCH to report a comment
+    app.patch("/comments/report/:commentId", async (req, res) => {
+      const { commentId } = req.params;
+      const { feedback } = req.body;
+
+      if (!feedback) {
+        return res.status(400).json({ message: "Feedback is required." });
+      }
+
+      try {
+        const result = await commentsCollection.updateOne(
+          { _id: new ObjectId(commentId) },
+          {
+            $set: {
+              reported: true,
+              reportedAt: new Date(),
+              feedback,
+            },
+          }
+        );
+
+        if (result.modifiedCount > 0) {
+          res.status(200).json({ message: "Comment reported successfully." });
+        } else {
+          res
+            .status(404)
+            .json({ message: "Comment not found or already reported." });
+        }
+      } catch (err) {
+        console.error("Failed to report comment:", err);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+    // Stripe payment intent creation
+
+    app.post("/create-checkout-session", async (req, res) => {
+      const { email } = req.body;
+
+      try {
+        const session = await stripe.checkout.sessions.create({
+          payment_method_types: ["card"],
+          mode: "payment",
+          line_items: [
+            {
+              price_data: {
+                currency: "usd",
+                product_data: {
+                  name: "Gold Membership – DevDialogue",
+                  description: "Unlock unlimited posts & a Gold Badge.",
+                },
+                unit_amount: 10000, // $100 = 10000 cents
+              },
+              quantity: 1,
+            },
+          ],
+          customer_email: email,
+          success_url: "http://localhost:5173/success",
+          cancel_url: "http://localhost:5173/membership",
+        });
+
+        res.send({ id: session.id });
+      } catch (err) {
+        console.error("Stripe Error:", err);
+        res.status(500).json({ error: "Failed to create checkout session" });
+      }
+    });
+
+    // membership upgrade
+    app.patch("/users/membership", async (req, res) => {
+      const { email } = req.body;
+      try {
+        const result = await client
+          .db("devDialogueDB")
+          .collection("users")
+          .updateOne(
+            { email },
+            { $set: { membership: "gold", role: "member" } }
+          );
+        console.log(result);
+        res.send(result);
+      } catch (err) {
+        res.status(500).send({ error: "Failed to upgrade membership" });
+      }
+    });
+
+    // PATCH: /users/role
+    app.patch("/users/:id", async (req, res) => {
+      const userId = req.params.id;
+      console.log("Promoting user to admin:", userId);
+      try {
+        const result = await usersCollection.updateOne(
+          { _id: new ObjectId(userId) },
+          { $set: { role: "admin" } }
+        );
+
+        if (result.modifiedCount > 0) {
+          res
+            .status(200)
+            .json({ message: "User promoted to admin successfully" });
+        } else {
+          res
+            .status(404)
+            .json({ message: "User not found or already an admin" });
+        }
+      } catch (error) {
+        console.error("Error making user admin:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
+    // DELETE /posts/:id
+    app.delete("/posts/:id", async (req, res) => {
+      const postId = req.params.id;
+
+      try {
+        const result = await postsCollection.deleteOne({
+          _id: new ObjectId(postId),
+        });
+
+        if (result.deletedCount === 1) {
+          res.status(200).json({ message: "Post deleted successfully" });
+        } else {
+          res.status(404).json({ message: "Post not found" });
+        }
+      } catch (error) {
+        console.error("Error deleting post:", error);
+        res.status(500).json({ message: "Internal server error" });
       }
     });
 
