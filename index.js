@@ -226,6 +226,47 @@ async function run() {
       }
     });
 
+     // api for getting post count by author email
+    app.get("/posts/count", async (req, res) => {
+      try {
+        const email = req.query.email;
+
+        if (!email) {
+          return res.status(400).json({ message: "Email is required" });
+        }
+
+        const count = await postsCollection.countDocuments({
+          authorEmail: email,
+        });
+        res.status(200).json({ count });
+      } catch (error) {
+        console.error("Error getting post count:", error);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+    app.get("/posts/:id", async (req, res) => {
+      try {
+        const postId = req.params.id;
+        if (!ObjectId.isValid(postId)) {
+          return res.status(400).json({ message: "Invalid post ID" });
+        }
+
+        const post = await postsCollection.findOne({
+          _id: new ObjectId(postId),
+        });
+
+        if (!post) {
+          return res.status(404).json({ message: "Post not found" });
+        }
+
+        res.status(200).json(post);
+      } catch (error) {
+        console.error("Error fetching post details:", error);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
