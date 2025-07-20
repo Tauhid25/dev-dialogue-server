@@ -104,6 +104,49 @@ async function run() {
       }
     });
 
+      // get featured posts
+
+    app.get("/posts/featured", async (req, res) => {
+      try {
+        const limit = parseInt(req.query.limit) || 3;
+
+        const posts = await postsCollection
+          .aggregate([
+            {
+              $addFields: {
+                voteScore: { $subtract: ["$upVote", "$downVote"] },
+              },
+            },
+            { $sort: { voteScore: -1, createdAt: -1 } },
+            { $limit: limit },
+            {
+              $lookup: {
+                from: "comments",
+                localField: "title",
+                foreignField: "postTitle",
+                as: "comments",
+              },
+            },
+            {
+              $addFields: {
+                commentCount: { $size: "$comments" },
+              },
+            },
+            {
+              $project: {
+                comments: 0, // exclude comments array
+              },
+            },
+          ])
+          .toArray();
+
+        res.status(200).json(posts);
+      } catch (error) {
+        console.error("Error fetching featured posts:", error);
+        res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
+
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
