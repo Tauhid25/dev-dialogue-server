@@ -342,6 +342,45 @@ async function run() {
       }
     });
 
+     // Add new post
+    app.post("/posts", async (req, res) => {
+      try {
+        const post = req.body;
+
+        // Basic validation
+        if (
+          !post.title ||
+          !post.description ||
+          !post.authorEmail ||
+          !Array.isArray(post.tags) ||
+          post.tags.length === 0
+        ) {
+          return res.status(400).json({ message: "Missing required fields" });
+        }
+
+        const result = await postsCollection.insertOne(post);
+
+        res.status(201).json({
+          message: "Post created successfully",
+          insertedId: result.insertedId,
+        });
+      } catch (error) {
+        console.error("Error adding post:", error);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+    // api for getting announcements
+
+    app.get("/announcements/count", async (req, res) => {
+      try {
+        const count = await announcementsCollection.countDocuments();
+        res.json({ count });
+      } catch (err) {
+        res.status(500).json({ error: "Failed to fetch count" });
+      }
+    });
+
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
     console.log(
