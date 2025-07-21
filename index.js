@@ -161,7 +161,7 @@ async function run() {
               },
             },
             { $sort: { upVotes: -1 } },
-            { $limit: 6 },
+            { $limit: 3 },
           ])
           .toArray();
 
@@ -206,23 +206,32 @@ async function run() {
     });
 
     // get all posts by user
-
     app.get("/posts/my-posts", async (req, res) => {
       try {
-        const email = req.query.email;
+        const { email, page = 1, limit = 5 } = req.query;
+
         if (!email) {
-          return res.status(400).json({ message: "Email is required" });
+          return res.status(400).json({ message: "Missing email in query" });
         }
 
-        const userPosts = await postsCollection
+        const pageNumber = parseInt(page);
+        const limitNumber = parseInt(limit);
+        const skip = (pageNumber - 1) * limitNumber;
+
+        const total = await postsCollection.countDocuments({
+          authorEmail: email,
+        });
+        const posts = await postsCollection
           .find({ authorEmail: email })
-          .sort({ createdAt: -1 }) // optional: newest first
+          .sort({ createdAt: -1 }) // optional
+          .skip(skip)
+          .limit(limitNumber)
           .toArray();
 
-        res.status(200).json(userPosts);
-      } catch (error) {
-        console.error("Error fetching user posts:", error);
-        res.status(500).json({ message: "Internal server error" });
+        res.status(200).json({ posts, total });
+      } catch (err) {
+        console.error("Failed to fetch posts:", err);
+        res.status(500).json({ message: "Server error" });
       }
     });
 
@@ -414,27 +423,30 @@ async function run() {
     });
 
     // get api for users
-
     app.get("/admin/users", async (req, res) => {
       try {
-        const { search = "" } = req.query;
+        const { search = "", page = 1, limit = 5 } = req.query;
 
-        // Optional search by name or email
+        const pageNumber = parseInt(page);
+        const pageLimit = parseInt(limit);
+
         const filter = search
           ? {
-              $or: [
-                { name: { $regex: search, $options: "i" } },
-                { email: { $regex: search, $options: "i" } },
-              ],
+              name: { $regex: search, $options: "i" },
             }
           : {};
 
-        const users = await usersCollection.find(filter).toArray();
+        const total = await usersCollection.countDocuments(filter);
 
-        res.status(200).json(users);
+        const users = await usersCollection
+          .find(filter)
+          .skip((pageNumber - 1) * pageLimit)
+          .limit(pageLimit)
+          .toArray();
+
+        res.json({ users, total });
       } catch (error) {
-        console.error("Error fetching users:", error);
-        res.status(500).json({ message: "Internal server error" });
+        res.status(500).json({ message: "Server error" });
       }
     });
 
@@ -646,7 +658,6 @@ async function run() {
     });
 
     // Stripe payment intent creation
-
     app.post("/create-checkout-session", async (req, res) => {
       const { email } = req.body;
 
@@ -743,10 +754,10 @@ async function run() {
     });
 
     // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
-    console.log(
-      "Pinged your deployment. You successfully connected to MongoDB!"
-    );
+    // await client.db("admin").command({ ping: 1 });
+    // console.log(
+    //   "Pinged your deployment. You successfully connected to MongoDB!"
+    // );
   } finally {
     // Ensures that the client will close when you finish/error
     // await client.close();
