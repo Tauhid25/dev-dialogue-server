@@ -28,10 +28,9 @@ const client = new MongoClient(uri, {
 async function run() {
   try {
     // Connect the client to the server	(optional starting in v4.7)
-    await client.connect();
+    // await client.connect();
 
     // Database and collection setup
-
     const postsCollection = client.db("devDialogueDB").collection("posts");
     const commentsCollection = client
       .db("devDialogueDB")
@@ -71,7 +70,7 @@ async function run() {
           { $limit: parseInt(limit) },
           {
             $project: {
-              comments: 0, // ✅ hide full comments array
+              comments: 0, 
             },
           },
         ];
@@ -134,7 +133,7 @@ async function run() {
             },
             {
               $project: {
-                comments: 0, // exclude comments array
+                comments: 0, 
               },
             },
           ])
@@ -184,7 +183,7 @@ async function run() {
 
         // Get user membership info
         const user = await usersCollection.findOne({ email });
-        const membership = user?.membership || "bronze"; // default to bronze if not found
+        const membership = user?.membership || "bronze"; 
 
         // Get user's posts
         const userPosts = await postsCollection
@@ -345,7 +344,7 @@ async function run() {
     app.get("/tags", async (req, res) => {
       try {
         const tags = await tagsCollection.find().toArray();
-        res.send(tags.map((tag) => tag.name)); // just return tag names
+        res.send(tags.map((tag) => tag.name)); 
       } catch (err) {
         res.status(500).send({ message: "Failed to load tags" });
       }
