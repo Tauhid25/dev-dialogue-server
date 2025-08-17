@@ -44,7 +44,7 @@ async function run() {
     // get all posts
     app.get("/posts", async (req, res) => {
       try {
-        const { sort = "new", tag, page = 1, limit = 5 } = req.query;
+        const { sort = "new", tag, page = 1, limit = 6 } = req.query;
 
         const filter = {};
         if (tag) {
@@ -160,7 +160,7 @@ async function run() {
               },
             },
             { $sort: { upVotes: -1 } },
-            { $limit: 3 },
+            { $limit: 4 },
           ])
           .toArray();
 
